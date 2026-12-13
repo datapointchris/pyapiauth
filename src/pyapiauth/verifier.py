@@ -263,12 +263,21 @@ def check_prefixes(person, service):
     A bare product name would admit every client id it starts: `acme` admits
     `acmecorp-cli-desk`.
     """
-    if not person.endswith('-cli-') or person == '-cli-':
+    if not _built_by(person, person_prefix):
         raise ValueError(f'person prefix {person!r} is not person_prefix(product) for any product')
-    if service and (not service.endswith('-svc-') or service == '-svc-'):
+    if service and not _built_by(service, service_prefix):
         raise ValueError(f'service prefix {service!r} is not service_prefix(product) for any product')
     if service and (person.startswith(service) or service.startswith(person)):
         raise ValueError(f'client prefixes {person!r} and {service!r} overlap')
+
+
+def _built_by(prefix, build):
+    """Whether `prefix` is `build(product)` for a product that is not empty.
+
+    The builder is asked for its own suffix, so the suffix is spelled once.
+    """
+    suffix = build('')
+    return prefix.endswith(suffix) and prefix != suffix
 
 
 class LazyVerifier:
