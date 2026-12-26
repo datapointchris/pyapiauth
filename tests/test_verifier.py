@@ -194,6 +194,18 @@ class TestTheHeldKeys:
         with pytest.raises(Rejected, match='no signing key'):
             checking.verify(token())
 
+    def test_a_kid_rotated_in_during_an_outage_is_unreachable_rather_than_rejected(self):
+        """A login cannot fix the outage, so the token is refused as the outage it met."""
+        issuer, clock = Issuer(), Clock()
+        checking = verifier(HeldKeys(issuer, clock=clock))
+        checking.verify(token())
+        issuer.kids = ('next',)
+        issuer.down = True
+        clock.now += 31
+        with pytest.raises(IssuerUnreachable):
+            checking.verify(token(kid='next'))
+        assert checking.verify(token()).subject == 'a-user'
+
     def test_an_issuer_never_read_is_unreachable_rather_than_rejected(self):
         issuer = Issuer()
         issuer.down = True

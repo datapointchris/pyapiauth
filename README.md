@@ -84,7 +84,9 @@ a stream of forged tokens costs the provider one read per gap. Keys older than
 `pyapiauth.verifier.KEY_SET_LIFESPAN_SECONDS` are read again too, which bounds
 how long a key the provider stopped publishing still verifies. A
 read that fails keeps the held keys, so an outage of the issuer is not an
-outage of the API.
+outage of the API. Until the next read succeeds, a token naming a `kid` no
+held key carries is refused as `IssuerUnreachable`, a 503. Its key may be one
+the provider rotated in during the outage, and a login cannot fix that.
 
 ## What it deliberately does not do
 

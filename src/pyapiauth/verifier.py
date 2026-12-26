@@ -32,6 +32,9 @@ tokens costs the provider one read per gap. Keys older than
 `KEY_SET_LIFESPAN_SECONDS` are read again too, which bounds how long a key the
 provider stopped publishing still verifies. A read that fails keeps the held
 keys, because a provider that cannot be read has not rotated its keys out.
+Until the next read succeeds, a token whose `kid` no held key carries is
+refused as `IssuerUnreachable`, because its key may be one the provider rotated
+in during the outage.
 """
 
 from __future__ import annotations
@@ -147,6 +150,10 @@ class HeldKeys:
         self.keys = {}
         self.read_at = None
         self.tried_at = None
+        # The last read's error, None once a read succeeds. Inside the gap after
+        # a failed read, a kid no held key carries may name a key the issuer
+        # rotated in, so the token is refused as the outage it met.
+        self.failed = None
         self.mutex = threading.Lock()
 
     @classmethod
@@ -165,13 +172,18 @@ class HeldKeys:
     def get_signing_key_from_jwt(self, token):
         """The held key the token's `kid` names, read again first where it is unknown or the keys are old.
 
-        `jwt.PyJWKClientConnectionError` means no key has ever been read.
+        `jwt.PyJWKClientConnectionError` means the issuer could not be read to
+        answer: no key has ever been read, or the kid is unknown and the last
+        read failed.
         """
         kid = jwt.get_unverified_header(token).get('kid')
         with self.mutex:
             if kid not in self.keys or self.clock() - self.read_at >= KEY_SET_LIFESPAN_SECONDS:
                 self.read()
             key = self.keys.get(kid)
+            failed = self.failed
+        if key is None and failed is not None:
+            raise jwt.PyJWKClientConnectionError(f'the issuer could not be read for signing key {kid!r}: {failed}') from failed
         if key is None:
             raise jwt.PyJWKClientError(f'the issuer publishes no signing key {kid!r}')
         return key
@@ -184,11 +196,13 @@ class HeldKeys:
         try:
             key_set = self.read_key_set()
         except jwt.PyJWTError as error:
+            self.failed = error
             if self.keys:
                 return
             raise jwt.PyJWKClientConnectionError(f'the issuer published no usable key: {error}') from error
         self.keys = {key.key_id: key for key in key_set.keys if key.key_id and key.public_key_use in ('sig', None)}
         self.read_at = now
+        self.failed = None
 
 
 class Verifier:
