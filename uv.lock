@@ -718,8 +718,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.133.0" },
-    { name = "httpx2", specifier = ">=2.9.1" },
-    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
+    { name = "httpx2", specifier = ">=2.12" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15" },
 ]
 provides-extras = ["fastapi"]
 
