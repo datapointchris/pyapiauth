@@ -49,13 +49,12 @@ from .errors import Rejected
 ACCESS_TOKEN_TYPE = 'at+jwt'
 SIGNING_ALGORITHMS = ['RS256']
 DISCOVERY_PATH = '/.well-known/openid-configuration'
-DISCOVERY_TIMEOUT_SECONDS = 10.0
-KEY_READ_TIMEOUT_SECONDS = 10
+ISSUER_TIMEOUT_SECONDS = 10.0
 KEY_SET_LIFESPAN_SECONDS = 300.0
 KEY_REREAD_GAP_SECONDS = 30.0
 
-# A CDN in front of an issuer can refuse a client that names none. urllib's
-# default agent, which PyJWKClient sends unless told otherwise, is one such.
+# A CDN in front of an issuer can refuse a client that names none, or one that
+# names only its HTTP library.
 USER_AGENT = 'pyapiauth (+https://github.com/datapointchris/pyapiauth)'
 
 
@@ -98,6 +97,26 @@ def bearer_token(authorization):
     return credential.strip()
 
 
+def read_issuer_json(url, client, user_agent=USER_AGENT):
+    """The JSON object the issuer serves at `url`, or `IssuerUnreachable`.
+
+    Every request to the issuer goes through here, discovery and the key reads
+    alike, so the timeout and the user agent are set once. They are set on the
+    request rather than the client, so a caller's own client carries them too.
+    A redirect is not followed: keys read from wherever a redirect points would
+    verify tokens this API was never told to trust.
+    """
+    try:
+        response = client.get(url, headers={'User-Agent': user_agent}, timeout=ISSUER_TIMEOUT_SECONDS, follow_redirects=False)
+        response.raise_for_status()
+        document = response.json()
+    except (httpx2.HTTPError, ValueError) as error:
+        raise IssuerUnreachable(f'reading {url} failed: {error}') from error
+    if not isinstance(document, dict):
+        raise IssuerUnreachable(f'{url} served no JSON object')
+    return document
+
+
 def discover_jwks_uri(issuer, client=None, user_agent=USER_AGENT):
     """The issuer's JWKS endpoint, from its discovery document.
 
@@ -105,13 +124,7 @@ def discover_jwks_uri(issuer, client=None, user_agent=USER_AGENT):
     is a misrouted request or a misconfigured proxy, and its keys would verify
     tokens this API was never told to trust.
     """
-    client = client or httpx2.Client(timeout=DISCOVERY_TIMEOUT_SECONDS)
-    try:
-        response = client.get(issuer.rstrip('/') + DISCOVERY_PATH, headers={'User-Agent': user_agent}, timeout=DISCOVERY_TIMEOUT_SECONDS)
-        response.raise_for_status()
-        document = response.json()
-    except (httpx2.HTTPError, ValueError) as error:
-        raise IssuerUnreachable(f'discovery at {issuer} failed: {error}') from error
+    document = read_issuer_json(issuer.rstrip('/') + DISCOVERY_PATH, client or httpx2.Client(), user_agent)
     if document.get('issuer') != issuer:
         raise IssuerUnreachable(f'{issuer} advertises itself as {document.get("issuer")!r}')
     jwks_uri = document.get('jwks_uri')
@@ -137,11 +150,17 @@ class HeldKeys:
         self.mutex = threading.Lock()
 
     @classmethod
-    def from_jwks_uri(cls, jwks_uri, user_agent=USER_AGENT):
-        reader = jwt.PyJWKClient(
-            jwks_uri, cache_jwk_set=False, cache_keys=False, headers={'User-Agent': user_agent}, timeout=KEY_READ_TIMEOUT_SECONDS
-        )
-        return cls(lambda: reader.get_jwk_set(refresh=True))
+    def from_jwks_uri(cls, jwks_uri, user_agent=USER_AGENT, client=None):
+        """Keys read from `jwks_uri` through `read_issuer_json`, on `client` where one is given."""
+        client = client or httpx2.Client()
+
+        def read_key_set():
+            try:
+                return jwt.PyJWKSet.from_dict(read_issuer_json(jwks_uri, client, user_agent))
+            except IssuerUnreachable as error:
+                raise jwt.PyJWKClientConnectionError(str(error)) from error
+
+        return cls(read_key_set)
 
     def get_signing_key_from_jwt(self, token):
         """The held key the token's `kid` names, read again first where it is unknown or the keys are old.
@@ -191,8 +210,10 @@ class Verifier:
 
     @classmethod
     def from_discovery(cls, issuer, person_prefix, client=None, service_prefix='', user_agent=USER_AGENT):
+        client = client or httpx2.Client()
         jwks_uri = discover_jwks_uri(issuer, client=client, user_agent=user_agent)
-        return cls(issuer, person_prefix, HeldKeys.from_jwks_uri(jwks_uri, user_agent), service_prefix=service_prefix)
+        keys = HeldKeys.from_jwks_uri(jwks_uri, user_agent, client=client)
+        return cls(issuer, person_prefix, keys, service_prefix=service_prefix)
 
     def kind_of(self, client_id):
         """'person' or 'service' by the client's prefix, or '' for a client this API does not know."""

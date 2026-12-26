@@ -37,9 +37,13 @@ SIGNING_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 STRANGER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
-def key_set(*kids, key=SIGNING_KEY):
+def published_keys(*kids, key=SIGNING_KEY):
     jwk = RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
-    return jwt.PyJWKSet([{**jwk, 'kid': kid, 'alg': 'RS256', 'use': 'sig'} for kid in kids])
+    return {'keys': [{**jwk, 'kid': kid, 'alg': 'RS256', 'use': 'sig'} for kid in kids]}
+
+
+def key_set(*kids):
+    return jwt.PyJWKSet.from_dict(published_keys(*kids))
 
 
 class Issuer:
@@ -215,32 +219,38 @@ def test_a_failed_build_is_not_remembered():
 
 
 def discovery(document, status=200):
-    seen = {}
-
     def handler(request):
-        seen['request'] = request
         return httpx2.Response(status, text=json.dumps(document))
 
-    return httpx2.Client(transport=httpx2.MockTransport(handler)), seen
+    return httpx2.Client(transport=httpx2.MockTransport(handler))
 
 
 class TestDiscovery:
-    def test_the_jwks_uri_comes_from_the_document_and_the_request_names_itself(self):
+    def test_the_keys_are_read_from_the_discovered_uri_and_every_request_names_itself(self):
         """A CDN in front of the issuer can refuse an unidentified client."""
-        client, seen = discovery({'issuer': ISSUER, 'jwks_uri': f'{ISSUER}/jwks.json'})
-        assert discover_jwks_uri(ISSUER, client=client) == f'{ISSUER}/jwks.json'
-        assert seen['request'].url.path == '/.well-known/openid-configuration'
-        assert seen['request'].headers['User-Agent'] == USER_AGENT
+        served = {
+            '/.well-known/openid-configuration': {'issuer': ISSUER, 'jwks_uri': f'{ISSUER}/jwks.json'},
+            '/jwks.json': published_keys(KEY_ID),
+        }
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx2.Response(200, text=json.dumps(served[request.url.path]))
+
+        checking = Verifier.from_discovery(ISSUER, PERSON, client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+        checking.clock = lambda: NOW
+        assert checking.verify(token()).subject == 'a-user'
+        assert [request.url.path for request in seen] == list(served)
+        assert {request.headers['User-Agent'] for request in seen} == {USER_AGENT}
 
     def test_a_document_naming_another_issuer_is_refused(self):
-        client, _ = discovery({'issuer': 'https://elsewhere.test', 'jwks_uri': 'x'})
         with pytest.raises(IssuerUnreachable, match='advertises itself'):
-            discover_jwks_uri(ISSUER, client=client)
+            discover_jwks_uri(ISSUER, client=discovery({'issuer': 'https://elsewhere.test', 'jwks_uri': 'x'}))
 
     def test_an_error_status_is_unreachable(self):
-        client, _ = discovery({}, status=502)
         with pytest.raises(IssuerUnreachable):
-            discover_jwks_uri(ISSUER, client=client)
+            discover_jwks_uri(ISSUER, client=discovery({}, status=502))
 
 
 @pytest.mark.parametrize(

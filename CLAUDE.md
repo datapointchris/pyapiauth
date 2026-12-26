@@ -35,6 +35,9 @@ opaque refusal. A behavior changed here is checked against goapiauth first.
   forged tokens.
 - **A refusal is opaque to the caller and specific in the log.** The
   dependencies answer one sentence per status, and log the check that failed.
+- **Every request to the issuer goes through `read_issuer_json`.** Discovery
+  and the key reads share it, so the timeout, the user agent and the refusal
+  to follow a redirect are set in one place.
 - **An unreachable issuer is a 503, never a 401.** A login cannot fix a network
   fault.
 - **FastAPI stays confined to `fastapi_dependencies.py`,** installed through

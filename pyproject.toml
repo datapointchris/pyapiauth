@@ -22,7 +22,7 @@ classifiers = [
 requires-python = ">=3.11"
 
 # The credential path, so each earns its place: PyJWT verifies the signature,
-# with `crypto` for RS256, and httpx2 reads the issuer's discovery document.
+# with `crypto` for RS256, and httpx2 reads the issuer's discovery document and its keys.
 dependencies = [
     "httpx2>=2.12",
     "pyjwt[crypto]>=2.15",
