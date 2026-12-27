@@ -11,7 +11,7 @@ pybrowserlogin set, with its CSRF header:
     verifier = LazyVerifier('https://auth.example.com', person_prefix('acme'))
     router = APIRouter(dependencies=[Depends(token_or_session(verifier, sessions, 'acme-web'))])
 
-`sessions` is the API's `pybrowserlogin.Sessions`, and `acme-web` the client
+`sessions` is the API's `pybrowserlogin.Connecting` or `Sessions`, and `acme-web` the client
 id its `Config` names. The dependency puts the `Caller` on
 `request.state.caller` and returns it.
 
@@ -57,7 +57,7 @@ NOT_ADMITTED_DETAIL = 'This route does not answer this caller'
 
 
 class SessionAuthenticator(Protocol):
-    """What `token_or_session` authenticates a browser with, as `pybrowserlogin.Sessions` does.
+    """What `token_or_session` authenticates a browser with, as `pybrowserlogin.Sessions` and `Connecting` do.
 
     `authenticate` returns the session's identity, or raises `NoSession` or
     `NoCSRFHeader`. Anything else it raises is the session store failing.

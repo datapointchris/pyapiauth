@@ -50,12 +50,15 @@ page's session and each CLI's bearer token through one dependency. The page
 logs in as the provider's confidential client `acme-web`.
 
 ```python
+import contextlib
+import threading
+
 from fastapi import APIRouter, Depends, FastAPI
-from pybrowserlogin import Config, Sessions
+from pybrowserlogin import Config, Connecting
 from pybrowserlogin.fastapi_routes import router as login_routes
 from pyapiauth.fastapi_token_or_session import token_or_session
 
-sessions = Sessions.new(
+login = Connecting(
     Config(
         issuer='https://auth.example.com',
         client_id='acme-web',
@@ -64,15 +67,28 @@ sessions = Sessions.new(
         store=store,
     )
 )
-app = FastAPI()
-app.include_router(login_routes(sessions))
-api = APIRouter(prefix='/api/v1', dependencies=[Depends(token_or_session(verifier, sessions, 'acme-web'))])
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI):
+    stop = threading.Event()
+    threading.Thread(target=login.run, args=(stop,), daemon=True, name='browser-login').start()
+    yield
+    stop.set()
+
+
+app = FastAPI(lifespan=lifespan)
+app.include_router(login_routes(login))
+api = APIRouter(prefix='/api/v1', dependencies=[Depends(token_or_session(verifier, login, 'acme-web'))])
 ```
 
 The login routes sit outside the dependency, because a browser reaches them
-before it holds a session. Unlike `LazyVerifier`, `Sessions.new` reads the
-provider's discovery document before it returns. So an API built this way
-cannot start while the provider is down.
+before it holds a session. Like `LazyVerifier`, `Connecting` reads nothing
+when it is built, so the API starts while the provider is down. Its `run`
+reads the provider's discovery document in the background, and a session is
+judged from the store alone. `Connecting` needs pybrowserlogin 0.2.0 or
+newer. `Sessions.new` is admitted the same way, and reads the provider before
+it returns.
 
 A request carrying a bearer token is judged on it alone, as
 `caller_dependency` judges it. It never reaches the session, so a bad token
