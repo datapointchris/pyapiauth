@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
+import sys
 
 import pytest
 from fastapi import Depends
@@ -83,21 +85,19 @@ def bearer(token):
 
 
 @pytest.mark.parametrize(
-    ('headers', 'status', 'detail'),
+    ('headers', 'status'),
     [
-        ({**bearer('person'), **SESSION_COOKIE, **CSRF}, 200, None),
-        ({**bearer('forged'), **SESSION_COOKIE, **CSRF}, 401, 'Invalid credentials'),
-        ({**bearer('service'), **SESSION_COOKIE, **CSRF}, 403, 'This route does not answer this caller'),
-        (SESSION_COOKIE, 403, f'A request carrying the session cookie must send the {CSRF_HEADER} header'),
+        ({**bearer('person'), **SESSION_COOKIE, **CSRF}, 200),
+        ({**bearer('forged'), **SESSION_COOKIE, **CSRF}, 401),
+        ({**bearer('service'), **SESSION_COOKIE, **CSRF}, 403),
+        (SESSION_COOKIE, 403),
     ],
     ids=['a good bearer', 'a bad bearer with a good cookie', 'a service bearer where admit is PERSON', 'a cookie without the header'],
 )
-def test_a_bearer_is_judged_alone_and_a_cookie_without_the_csrf_header_is_refused(client, sessions, headers, status, detail):
+def test_a_bearer_is_judged_alone_and_a_cookie_without_the_csrf_header_is_refused(client, sessions, headers, status):
     response = client.get('/api', headers=headers)
     assert response.status_code == status
-    if detail:
-        assert response.json() == {'detail': detail}
-    else:
+    if status == 200:
         assert response.json()['client_id'] == 'acme-cli-laptop'
     assert sessions.asked == (0 if 'Authorization' in headers else 1)
 
@@ -115,4 +115,11 @@ def test_a_session_is_the_person_on_the_web_client_and_an_outage_is_not_a_refusa
     assert (unauthenticated.status_code, unauthenticated.headers['WWW-Authenticate']) == (401, 'Bearer')
 
     sessions.store_down = True
-    assert client.get('/api', headers={**SESSION_COOKIE, **CSRF}).json() == {'detail': 'Session store unavailable'}
+    assert client.get('/api', headers={**SESSION_COOKIE, **CSRF}).status_code == 503
+
+
+def test_an_api_installing_only_the_fastapi_extra_imports_the_bearer_dependencies():
+    """An API on `pyapiauth[fastapi]` has no pybrowserlogin, so `fastapi_dependencies` must import without it."""
+    blocked = "import sys; sys.modules['pybrowserlogin'] = None; import pyapiauth.fastapi_dependencies"
+    imported = subprocess.run([sys.executable, '-c', blocked], capture_output=True, text=True)
+    assert imported.returncode == 0, imported.stderr

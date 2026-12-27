@@ -51,6 +51,8 @@ opaque refusal. A behavior changed here is checked against goapiauth first.
   pybrowserlogin stays confined to `fastapi_token_or_session.py`, under the
   `browserlogin` extra. An API importing `fastapi_dependencies` with only the
   `fastapi` extra then keeps working.
+  `test_an_api_installing_only_the_fastapi_extra_imports_the_bearer_dependencies`
+  fails on an import of pybrowserlogin there.
 - **The floor is Python 3.11.** CI tests it.
 
 ## Where it differs from goapiauth
