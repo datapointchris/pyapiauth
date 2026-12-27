@@ -101,6 +101,7 @@ def session_caller(request, sessions, web_client_id):
         log.warning('missing_csrf_header', extra={'path': request.url.path, 'error': str(error)})
         raise HTTPException(403, CSRF_REFUSED_DETAIL) from None
     except Exception as error:
-        log.error('session_store_unavailable', extra={'path': request.url.path, 'error': repr(error)})
+        # Anything else is unexpected, from a locked store to a bug in it, so the traceback goes with it.
+        log.exception('session_store_unavailable', extra={'path': request.url.path, 'error': repr(error)})
         raise HTTPException(503, SESSION_STORE_UNAVAILABLE_DETAIL) from None
     return Caller.of_session(identity, client_id=web_client_id)
