@@ -15,4 +15,4 @@ jobs:
     with:
       stack: python
       core-modules: pyapiauth pyapiauth.errors pyapiauth.verifier
-      extras-modules: pyapiauth.fastapi_dependencies
+      extras-modules: pyapiauth.fastapi_dependencies pyapiauth.fastapi_token_or_session
