@@ -70,7 +70,9 @@ api = APIRouter(prefix='/api/v1', dependencies=[Depends(token_or_session(verifie
 ```
 
 The login routes sit outside the dependency, because a browser reaches them
-before it holds a session.
+before it holds a session. Unlike `LazyVerifier`, `Sessions.new` reads the
+provider's discovery document before it returns. So an API built this way
+cannot start while the provider is down.
 
 A request carrying a bearer token is judged on it alone, as
 `caller_dependency` judges it. It never reaches the session, so a bad token
