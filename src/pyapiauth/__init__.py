@@ -12,12 +12,15 @@ its scopes.
     caller = verifier.verify(token)  # Rejected, or IssuerUnreachable
 
 The FastAPI dependencies live in `pyapiauth.fastapi_dependencies`, installed
-with the `fastapi` extra.
+with the `fastapi` extra. The one admitting a bearer token or a pybrowserlogin
+session lives in `pyapiauth.fastapi_token_or_session`, installed with the
+`browserlogin` extra.
 """
 
 from pyapiauth.errors import AuthError
 from pyapiauth.errors import IssuerUnreachable
 from pyapiauth.errors import Rejected
+from pyapiauth.verifier import PERSON
 from pyapiauth.verifier import USER_AGENT
 from pyapiauth.verifier import Caller
 from pyapiauth.verifier import HeldKeys
@@ -29,6 +32,7 @@ from pyapiauth.verifier import person_prefix
 from pyapiauth.verifier import service_prefix
 
 __all__ = [
+    'PERSON',
     'USER_AGENT',
     'AuthError',
     'Caller',

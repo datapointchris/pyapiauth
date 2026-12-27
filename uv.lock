@@ -701,6 +701,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+browserlogin = [
+    { name = "fastapi" },
+    { name = "pybrowserlogin" },
+]
 fastapi = [
     { name = "fastapi" },
 ]
@@ -711,17 +715,20 @@ dev = [
     { name = "fastapi" },
     { name = "mypy" },
     { name = "pre-commit" },
+    { name = "pybrowserlogin" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", marker = "extra == 'browserlogin'", specifier = ">=0.133.0" },
     { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.133.0" },
     { name = "httpx2", specifier = ">=2.12" },
+    { name = "pybrowserlogin", marker = "extra == 'browserlogin'", specifier = ">=0.1.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15" },
 ]
-provides-extras = ["fastapi"]
+provides-extras = ["browserlogin", "fastapi"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -729,8 +736,22 @@ dev = [
     { name = "fastapi", specifier = ">=0.133.0" },
     { name = "mypy", specifier = ">=1.10.0" },
     { name = "pre-commit", specifier = ">=4.3.0" },
+    { name = "pybrowserlogin", specifier = ">=0.1.0" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "ruff", specifier = "==0.17.1" },
+]
+
+[[package]]
+name = "pybrowserlogin"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pyjwt", extra = ["crypto"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9c/d8/6e7735709bfb2f9d4131d3ec728ad90c7f5a3bdfe8c3f167bfcb51de13db/pybrowserlogin-0.1.0.tar.gz", hash = "sha256:e976d2ec982e65fa54b5d68c1368a7b3d7caf4c22e290d71f0acfd0d6988e6f5", size = 32236, upload-time = "2026-12-27T06:04:56.994Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d0/f1/89784557905b58a90283e3ca362a1bb7aa383f574f9e9a9225259acda5eb/pybrowserlogin-0.1.0-py3-none-any.whl", hash = "sha256:f275f33f53790bda0c3723253c0373ffa58817e5a99c4cb8190d2d9d0a4b2882", size = 38540, upload-time = "2026-12-27T06:04:56.068Z" },
 ]
 
 [[package]]

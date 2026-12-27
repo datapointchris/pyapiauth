@@ -14,8 +14,9 @@ which obtains the tokens this package verifies.
 ## Install
 
 ```bash
-uv add pyapiauth              # the verifier
-uv add "pyapiauth[fastapi]"   # plus the FastAPI dependencies
+uv add pyapiauth                   # the verifier
+uv add "pyapiauth[fastapi]"        # plus the FastAPI dependencies
+uv add "pyapiauth[browserlogin]"   # plus the one admitting a pybrowserlogin session
 ```
 
 ## Starting from scratch
@@ -40,6 +41,57 @@ FastAPI, `verifier.verify(token)` returns the `Caller` or raises.
 `LazyVerifier` reads the issuer's discovery document on the first request,
 rather than at startup. An issuer that is down then cannot stop the API from
 starting, and a failed read is tried again on the next request.
+
+## A page's browser session is admitted through the same dependency
+
+An API whose own page logs in through
+[pybrowserlogin](https://github.com/datapointchris/pybrowserlogin) admits the
+page's session and each CLI's bearer token through one dependency. The page
+logs in as the provider's confidential client `acme-web`.
+
+```python
+from fastapi import APIRouter, Depends, FastAPI
+from pybrowserlogin import Config, Sessions
+from pybrowserlogin.fastapi_routes import router as login_routes
+from pyapiauth.fastapi_token_or_session import token_or_session
+
+sessions = Sessions.new(
+    Config(
+        issuer='https://auth.example.com',
+        client_id='acme-web',
+        client_secret=secret,
+        redirect_url='https://acme.example.com/api/auth/callback',
+        store=store,
+    )
+)
+app = FastAPI()
+app.include_router(login_routes(sessions))
+api = APIRouter(prefix='/api/v1', dependencies=[Depends(token_or_session(verifier, sessions, 'acme-web'))])
+```
+
+The login routes sit outside the dependency, because a browser reaches them
+before it holds a session. Unlike `LazyVerifier`, `Sessions.new` reads the
+provider's discovery document before it returns. So an API built this way
+cannot start while the provider is down.
+
+A request carrying a bearer token is judged on it alone, as
+`caller_dependency` judges it. It never reaches the session, so a bad token
+beside a good cookie is refused. A junk token then cannot ride a stolen cookie.
+A request without a bearer is judged on its session. pybrowserlogin requires
+its `X-CSRF` header beside the cookie, which a cross-site page cannot send.
+
+A session's `Caller` is the person who logged in. It carries the session's
+subject, its username as `name`, its groups and its scopes. Its `client_id` is
+`acme-web`, and `session` is set.
+
+`admit` says which callers the route answers, and the rest get a 403. It takes
+the `Caller` and returns whether to answer it. The default, `PERSON`, answers a
+person by token or session, and refuses a service client's token. A route that
+also answers a service holding a scope passes its own:
+
+```python
+token_or_session(verifier, sessions, 'acme-web', admit=lambda caller: not caller.service or 'acme.read' in caller.scopes)
+```
 
 ## A token passes six checks, in this order
 
@@ -68,12 +120,19 @@ service token.
 | No bearer, or one that fails a check | `Rejected` | 401 `Invalid credentials`, with a `WWW-Authenticate` challenge |
 | The issuer cannot be read | `IssuerUnreachable` | 503 `Identity provider unavailable` |
 | A service on a route no scope of its admits | — | 403 |
+| No bearer, and no live session | `NoSession` | 401 `Invalid credentials`, with a `Bearer` challenge |
+| The session cookie without the CSRF header | `NoCSRFHeader` | 403 |
+| The session store cannot be read | the store's own | 503 `Session store unavailable` |
+| A caller `admit` refuses | — | 403 |
 
-A caller probing with forged tokens learns nothing about which check failed.
-The reason goes to the `pyapiauth.fastapi_dependencies` logger, as
-`bearer_rejected` at WARNING, `issuer_unreachable` at ERROR, and
-`bearer_missing` and `service_refused` at INFO. A 503 never sends anyone to log
-in again, because a login cannot fix a network fault.
+The last four are `token_or_session`'s. A caller probing with forged tokens
+learns nothing about which check failed. The reason goes to the
+`pyapiauth.fastapi_dependencies` logger, as `bearer_rejected` at WARNING,
+`issuer_unreachable` at ERROR, and `bearer_missing` and `service_refused` at
+INFO. `token_or_session` logs its own to `pyapiauth.fastapi_token_or_session`:
+`missing_token` and `caller_not_admitted` at INFO, `missing_csrf_header` at
+WARNING, and `session_store_unavailable` at ERROR. A 503 never sends anyone to
+log in again, because a login cannot fix a network fault.
 
 ## The keys outlive an outage of the issuer
 
@@ -91,4 +150,5 @@ the provider rotated in during the outage, and a login cannot fix that.
 ## What it deliberately does not do
 
 It does not issue, refresh or store tokens; pyclilogin does that on the client.
+It does not log a browser in or keep its session; pybrowserlogin does that.
 It verifies RS256 alone, and does not introspect opaque tokens.

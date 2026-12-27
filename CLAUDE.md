@@ -17,8 +17,9 @@ opaque refusal. A behavior changed here is checked against goapiauth first.
 | Path | Holds |
 | --- | --- |
 | `errors.py` | `AuthError`, `Rejected` and `IssuerUnreachable` |
-| `verifier.py` | `Verifier`, `LazyVerifier`, `HeldKeys`, `Caller`, discovery and the client prefixes |
-| `fastapi_dependencies.py` | The FastAPI dependencies. The only module importing FastAPI |
+| `verifier.py` | `Verifier`, `LazyVerifier`, `HeldKeys`, `Caller`, `PERSON`, discovery and the client prefixes |
+| `fastapi_dependencies.py` | The FastAPI dependencies admitting a bearer token |
+| `fastapi_token_or_session.py` | `token_or_session`, admitting a bearer token or a pybrowserlogin session. The only module importing pybrowserlogin |
 
 ## Constraints that must not regress
 
@@ -34,14 +35,24 @@ opaque refusal. A behavior changed here is checked against goapiauth first.
   them. `TestTheHeldKeys` holds that and the one-read-per-gap bound under
   forged tokens.
 - **A refusal is opaque to the caller and specific in the log.** The
-  dependencies answer one sentence per status, and log the check that failed.
+  dependencies answer one sentence per refusal, and log the check that failed.
+- **A request carrying a bearer token is judged on it alone.** A bad token
+  beside a good session cookie is refused, so a junk token cannot ride a
+  stolen cookie.
+  `test_a_bearer_is_judged_alone_and_a_cookie_without_the_csrf_header_is_refused`
+  holds it.
 - **Every request to the issuer goes through `read_issuer_json`.** Discovery
   and the key reads share it, so the timeout, the user agent and the refusal
   to follow a redirect are set in one place.
 - **An unreachable issuer is a 503, never a 401.** A login cannot fix a network
   fault.
-- **FastAPI stays confined to `fastapi_dependencies.py`,** installed through
+- **FastAPI stays confined to the two `fastapi_*` modules,** installed through
   the `fastapi` extra, so an API on another framework never installs it.
+  pybrowserlogin stays confined to `fastapi_token_or_session.py`, under the
+  `browserlogin` extra. An API importing `fastapi_dependencies` with only the
+  `fastapi` extra then keeps working.
+  `test_an_api_installing_only_the_fastapi_extra_imports_the_bearer_dependencies`
+  fails on an import of pybrowserlogin there.
 - **The floor is Python 3.11.** CI tests it.
 
 ## Where it differs from goapiauth
@@ -52,3 +63,9 @@ and the Python clients of these APIs read `detail`, so the dependencies keep
 FastAPI's shape. goapiauth answers a stale held key's token without waiting on
 the re-read. `HeldKeys` re-reads first, holding a lock, and falls back to the
 held keys where the read fails.
+
+goapiauth's `tokenorsession.Require` is middleware over the whole mux, so it
+takes the public paths the login routes sit on. `token_or_session` is a
+dependency, attached to the routes it guards, so the login routes simply sit
+outside it. Its `admit` stands in for goapiauth's `LimitServices` and
+`RequireGroup`, which wrap the handler after the identity is set.
