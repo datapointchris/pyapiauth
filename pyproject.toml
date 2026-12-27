@@ -1,7 +1,7 @@
 [project]
 name = "pyapiauth"
 dynamic = ["version"]
-description = "Verify an OIDC provider's RFC 9068 access tokens inside a Python web API, with FastAPI dependencies"
+description = "Verify an OIDC provider's RFC 9068 access tokens inside a Python web API, with FastAPI dependencies that also admit a browser session"
 authors = [{ name = "Chris Birch", email = "datapointchris@gmail.com" }]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -30,6 +30,8 @@ dependencies = [
 
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.133.0"]
+# fastapi_token_or_session imports both, so the one extra installs it.
+browserlogin = ["fastapi>=0.133.0", "pybrowserlogin>=0.1.0"]
 
 [project.urls]
 Repository = "https://github.com/datapointchris/pyapiauth"
@@ -42,6 +44,7 @@ dev = [
     "fastapi>=0.133.0",
     "mypy>=1.10.0",
     "pre-commit>=4.3.0",
+    "pybrowserlogin>=0.1.0",
     "pytest>=8.0.0",
     "ruff==0.17.1",
 ]

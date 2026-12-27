@@ -73,11 +73,15 @@ def service_prefix(product):
 
 @dataclass(frozen=True)
 class Caller:
-    """What a verified token establishes about who is asking.
+    """What a verified token or a browser session establishes about who is asking.
 
     `subject` is empty for a service principal, which acts as no user. A
-    provider's subject can be an opaque id, so `name` carries the token's
-    `preferred_username` where the provider copies it into the access token.
+    provider's subject can be an opaque id, so `name` carries the
+    `preferred_username`: the token's claim, where the provider copies it into
+    the access token, or the one the session holds. `groups` is a person's
+    `groups` claim, or the groups the session holds. `session` is set where the
+    caller was admitted on a browser session rather than a token, and
+    `client_id` then names the browser login's own client.
     """
 
     subject: str
@@ -85,11 +89,38 @@ class Caller:
     scopes: frozenset[str] = frozenset()
     service: bool = False
     name: str = ''
+    groups: frozenset[str] = frozenset()
+    session: bool = False
+
+    @classmethod
+    def of_session(cls, identity, *, client_id):
+        """The caller a browser session establishes, as the person who logged in through `client_id`.
+
+        `identity` is a `pybrowserlogin.Identity`, or anything carrying its
+        `subject`, `username`, `groups` and `scopes`.
+        """
+        return cls(
+            subject=identity.subject,
+            client_id=client_id,
+            scopes=frozenset(identity.scopes),
+            name=identity.username,
+            groups=frozenset(identity.groups),
+            session=True,
+        )
 
     @property
     def who(self):
         """The caller as a record shows it: the username, else the subject, else the service client."""
         return self.name or self.subject or self.client_id
+
+
+def PERSON(caller):
+    """Whether `caller` is a person, by token or session, rather than a service client.
+
+    It is the admission `person_dependency` applies, and `token_or_session`'s
+    default.
+    """
+    return not caller.service
 
 
 def bearer_token(authorization):
@@ -279,8 +310,7 @@ class Verifier:
         expires = claims.get('exp')
         if not isinstance(expires, int | float) or expires <= self.clock():
             raise Rejected(f'expired or no expiry: exp={expires!r}')
-        granted = claims.get('scp')
-        scopes = frozenset(scope for scope in granted if isinstance(scope, str)) if isinstance(granted, list) else frozenset()
+        scopes = strings_in(claims.get('scp'))
         if kind == 'service':
             if not scopes:
                 raise Rejected(f'service client {client_id} holds no scope')
@@ -289,7 +319,18 @@ class Verifier:
         if not isinstance(subject, str) or not subject:
             raise Rejected('no subject')
         name = claims.get('preferred_username')
-        return Caller(subject=subject, client_id=client_id, scopes=scopes, name=name if isinstance(name, str) else '')
+        return Caller(
+            subject=subject,
+            client_id=client_id,
+            scopes=scopes,
+            name=name if isinstance(name, str) else '',
+            groups=strings_in(claims.get('groups')),
+        )
+
+
+def strings_in(claim):
+    """The strings a list claim holds, and none where the claim is missing or any other shape."""
+    return frozenset(value for value in claim if isinstance(value, str)) if isinstance(claim, list) else frozenset()
 
 
 def check_prefixes(person, service):

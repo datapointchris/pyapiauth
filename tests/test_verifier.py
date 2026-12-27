@@ -86,11 +86,13 @@ class TestAGoodToken:
     def test_it_establishes_the_caller(self):
         assert verifier().verify(token()) == Caller(subject='a-user', client_id='acme-cli-laptop')
 
-    def test_a_persons_scopes_and_name_come_from_the_token(self):
-        caller = verifier().verify(token(scp=['openid', 'acme.write'], preferred_username='chris'))
+    def test_a_persons_scopes_groups_and_name_come_from_the_token(self):
+        caller = verifier().verify(token(scp=['openid', 'acme.write'], groups=['admin'], preferred_username='chris'))
         assert caller.scopes == {'openid', 'acme.write'}
+        assert caller.groups == {'admin'}
         assert caller.who == 'chris'
         assert not caller.service
+        assert not caller.session
 
 
 class TestAServiceToken:

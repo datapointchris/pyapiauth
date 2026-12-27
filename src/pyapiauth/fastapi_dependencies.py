@@ -19,7 +19,9 @@ refusal is an `HTTPException`, so FastAPI answers it as `{"detail": ...}`:
 - **403** where a service client reaches a route it holds no scope for.
 
 The bearer is the only credential read. A header a proxy might set, such as
-`Remote-User`, is whatever the caller typed unless the proxy strips it.
+`Remote-User`, is whatever the caller typed unless the proxy strips it. An API
+whose page logs in through pybrowserlogin admits the bearer or the session
+through `pyapiauth.fastapi_token_or_session`.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from fastapi import Request
 
 from .errors import IssuerUnreachable
 from .errors import Rejected
+from .verifier import PERSON
 from .verifier import Caller
 from .verifier import bearer_token
 
@@ -70,7 +73,7 @@ def person_dependency(verifier):
 
     def require_person(request: Request) -> Caller:
         caller = require_caller(request)
-        if caller.service:
+        if not PERSON(caller):
             log.info('service_refused', extra={'path': request.url.path, 'client_id': caller.client_id})
             raise HTTPException(403, PERSON_ONLY_DETAIL)
         return caller
