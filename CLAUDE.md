@@ -43,7 +43,9 @@ opaque refusal. A behavior changed here is checked against goapiauth first.
   holds it.
 - **Every request to the issuer goes through `read_issuer_json`.** Discovery
   and the key reads share it, so the timeout, the user agent and the refusal
-  to follow a redirect are set in one place.
+  to follow a redirect are set in one place. Ruff's `banned-api` in
+  `pyproject.toml` refuses httpx2 outside `verifier.py` and the test that
+  serves the issuer, and refuses PyJWT's own key fetching everywhere.
 - **An unreachable issuer is a 503, never a 401.** A login cannot fix a network
   fault.
 - **FastAPI stays confined to the two `fastapi_*` modules,** installed through

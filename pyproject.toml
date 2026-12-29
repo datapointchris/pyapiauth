@@ -118,12 +118,26 @@ select = [
 ignore = [
     "SIM108",  # ternary operator — often less readable
 ]
+# Every request to the issuer goes through verifier.read_issuer_json, which sets
+# the timeout, the User-Agent and the refusal to follow a redirect. banned-api
+# below refuses httpx2 anywhere else, and PyJWT's own key fetching everywhere.
+# The files allowed httpx2 are named, each by itself.
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"httpx2".msg = "Send requests to the issuer through pyapiauth.verifier.read_issuer_json."
+"jwt.PyJWKClient".msg = "Read the issuer's keys through HeldKeys.from_jwks_uri, which uses read_issuer_json."
+"jwt.jwks_client".msg = "Read the issuer's keys through HeldKeys.from_jwks_uri, which uses read_issuer_json."
 
 [tool.ruff.lint.isort]
 force-single-line = true
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# The door itself.
+"src/pyapiauth/verifier.py" = ["TID251"]
+# Serves the issuer's documents through an httpx2.MockTransport.
+"tests/test_verifier.py" = ["TID251"]
 
 [tool.ruff.lint.flake8-import-conventions]
 banned-from = ["datetime", "pyspark.sql.functions", "pyspark.sql.types"]
