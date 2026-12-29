@@ -152,16 +152,12 @@ log in again, because a login cannot fix a network fault.
 
 ## The keys outlive an outage of the issuer
 
-`HeldKeys` reads the key set once and holds it. A token naming a `kid` no held
-key carries reads it again, which finds a key the provider has just rotated in.
-Those reads are at least `pyapiauth.verifier.KEY_REREAD_GAP_SECONDS` apart, so
-a stream of forged tokens costs the provider one read per gap. Keys older than
-`pyapiauth.verifier.KEY_SET_LIFESPAN_SECONDS` are read again too, which bounds
-how long a key the provider stopped publishing still verifies. A
-read that fails keeps the held keys, so an outage of the issuer is not an
-outage of the API. Until the next read succeeds, a token naming a `kid` no
-held key carries is refused as `IssuerUnreachable`, a 503. Its key may be one
-the provider rotated in during the outage, and a login cannot fix that.
+The verifier holds the issuer's signing keys. When a read of the issuer
+fails, the verifier keeps them. So an outage of the issuer is not an outage of
+the API. During the outage, the verifier refuses a token signed by a key that
+it does not hold as `IssuerUnreachable`, a 503. The provider may have rotated
+that key in during the outage, and a login cannot fix that. The module
+docstring of `pyapiauth.verifier` says when the keys are read again.
 
 ## What it deliberately does not do
 
