@@ -111,7 +111,7 @@ token_or_session(verifier, sessions, 'acme-web', admit=lambda caller: not caller
 
 ## A token passes six checks, in this order
 
-1. The header's `typ` is `at+jwt`.
+1. The header's `typ` is `at+jwt`, or its long form `application/at+jwt`.
 2. The signature verifies against a key from the issuer's JWKS.
 3. `iss` is the issuer the API trusts.
 4. `client_id` starts with the person prefix or the service prefix.

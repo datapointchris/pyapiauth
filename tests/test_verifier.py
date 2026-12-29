@@ -94,6 +94,10 @@ class TestAGoodToken:
         assert not caller.service
         assert not caller.session
 
+    def test_the_long_form_of_the_type_is_accepted(self):
+        """RFC 9068 has a resource server accept `application/at+jwt` beside `at+jwt`."""
+        assert verifier().verify(token(typ='Application/AT+JWT')).subject == 'a-user'
+
 
 class TestAServiceToken:
     """The prefix decides the kind, never the absence of `sub`."""

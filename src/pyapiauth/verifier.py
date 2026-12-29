@@ -5,7 +5,7 @@ a bearer. A service logs in with the client-credentials grant and does the same.
 The token is a signed JWT, so the API verifies it against the issuer's published
 keys and asks nothing of the edge. The checks run in this order:
 
-1. the header's `typ` is `at+jwt`
+1. the header's `typ` is `at+jwt`, or its long form `application/at+jwt`
 2. the signature verifies against a key from the issuer's JWKS
 3. `iss` is the issuer this API trusts
 4. `client_id` carries one of this product's two prefixes
@@ -277,7 +277,9 @@ class Verifier:
         except jwt.PyJWTError as error:
             raise Rejected(f'header unreadable: {error}') from error
         token_type = str(header.get('typ', ''))
-        if token_type.lower() != ACCESS_TOKEN_TYPE:
+        # A media type is case-insensitive, and RFC 7515 lets a sender omit its
+        # `application/`. So RFC 9068 has both spellings accepted.
+        if token_type.lower().removeprefix('application/') != ACCESS_TOKEN_TYPE:
             raise Rejected(f'type {token_type!r} is not {ACCESS_TOKEN_TYPE}')
 
         try:
